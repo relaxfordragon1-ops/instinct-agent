@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { load, session, dropSession, persist } from './lib/store.js';
-import { agentReply } from './lib/groq.js';
+import { agentReply } from './lib/agent.js';
+import { providerStatus, getProvider } from './lib/llm.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -93,9 +94,29 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b', uptime: Math.round(process.uptime()) });
     }
 
+    if (p === '/api/providers' && req.method === 'GET') {
+      const sess = session(url.searchParams.get('session'));
+      return sendJson(res, 200, { providers: providerStatus(), current: sess.settings });
+    }
+
+    if (p === '/api/settings' && req.method === 'POST') {
+      const body = await readBody(req);
+      const sess = session(body.session ?? 'default');
+      const provider = String(body.provider ?? '').trim();
+      if (!getProvider(provider)) {
+        return sendJson(res, 400, { error: `Unknown provider "${provider}".` });
+      }
+      sess.settings = {
+        provider,
+        model: body.model ? String(body.model).trim() : null,
+      };
+      persist();
+      return sendJson(res, 200, { ok: true, current: sess.settings });
+    }
+
     if (p === '/api/state' && req.method === 'GET') {
       const sess = session(url.searchParams.get('session'));
-      return sendJson(res, 200, { session: sess.id, ...dueState(sess) });
+      return sendJson(res, 200, { session: sess.id, settings: sess.settings, ...dueState(sess) });
     }
 
     if (p === '/api/chat' && req.method === 'POST') {
@@ -104,18 +125,29 @@ const server = http.createServer(async (req, res) => {
       if (!message) return sendJson(res, 400, { error: 'message is required' });
       if (message.length > 4000) return sendJson(res, 400, { error: 'message too long' });
       const sessionId = String(body.session ?? 'default').slice(0, 80);
-      const result = await agentReply({ sessionId, userMessage: message });
       const sess = session(sessionId);
+      const provider = body.provider ?? sess.settings?.provider ?? 'groq';
+      const model = body.model ?? sess.settings?.model ?? null;
+      const result = await agentReply({ sessionId, userMessage: message, provider, model });
       const assets = (result.toolsUsed ?? [])
         .filter((t) => t.result?.ok && t.result.url)
         .map((t) => ({
-          type: 'video',
+          type: t.result.id ? 'video' : 'link',
           url: t.result.url,
+          id: t.result.id ?? null,
           model: t.result.model ?? null,
           resolution: t.result.resolution ?? null,
           duration: t.result.duration ?? null,
         }));
-      return sendJson(res, 200, { reply: result.reply, tools: result.toolsUsed.map((t) => t.name), assets, ...dueState(sess) });
+      return sendJson(res, 200, {
+        reply: result.reply,
+        tools: result.toolsUsed.map((t) => t.name),
+        assets,
+        provider: result.provider ?? provider,
+        model: result.model ?? model,
+        settings: sess.settings,
+        ...dueState(sess),
+      });
     }
 
     if (p === '/api/reset' && req.method === 'POST') {

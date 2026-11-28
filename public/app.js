@@ -16,6 +16,82 @@ const sessionId = (() => {
 })();
 
 let sending = false;
+let providerList = [];
+
+// ---------- model settings ----------
+async function loadProviders() {
+  const res = await fetch(`/api/providers?session=${encodeURIComponent(sessionId)}`);
+  const data = await res.json();
+  providerList = data.providers ?? [];
+  const current = data.current ?? { provider: 'groq', model: null };
+
+  const pSel = $('#provider');
+  pSel.innerHTML = '';
+  for (const p of providerList) {
+    const opt = document.createElement('option');
+    opt.value = p.id;
+    opt.textContent = p.configured ? p.label : `${p.label} (no API key)`;
+    if (p.id === current.provider) opt.selected = true;
+    pSel.appendChild(opt);
+  }
+  fillModels(current.provider, current.model);
+  updateProviderNote();
+}
+
+function fillModels(providerId, selected) {
+  const p = providerList.find((x) => x.id === providerId);
+  const mSel = $('#model');
+  mSel.innerHTML = '';
+  for (const m of p?.models ?? []) {
+    const opt = document.createElement('option');
+    opt.value = m.id;
+    opt.textContent = m.label ? `${m.label} — ${m.id}` : m.id;
+    if (m.id === selected) opt.selected = true;
+    mSel.appendChild(opt);
+  }
+  $('#customModel').value = selected && !(p?.models ?? []).some((m) => m.id === selected) ? selected : '';
+  const chosen = selected ?? p?.defaultModel ?? '';
+  $('#modelLabel').textContent = chosen || 'model';
+}
+
+function updateProviderNote() {
+  const p = providerList.find((x) => x.id === $('#provider').value);
+  const note = $('#providerNote');
+  const custom = $('#customModel');
+  const mSel = $('#model');
+  if (!p) { note.textContent = ''; return; }
+  if (!p.configured) {
+    note.textContent = `${p.label} has no API key on the server — add ${p.label.toUpperCase()}_API_KEY to use it.`;
+  } else {
+    note.textContent = '';
+  }
+  const disabled = !p.configured;
+  mSel.disabled = disabled;
+  custom.disabled = disabled;
+}
+
+async function saveSettings() {
+  const provider = $('#provider').value;
+  const custom = $('#customModel').value.trim();
+  const model = custom || $('#model').value || null;
+  const res = await fetch('/api/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ session: sessionId, provider, model }),
+  });
+  if (res.ok) {
+    const data = await res.json();
+    $('#modelLabel').textContent = data.current.model ?? 'default';
+    $('#settings').hidden = true;
+    addBubble(`Model switched to ${data.current.provider}${data.current.model ? ` · ${data.current.model}` : ''}.`, 'sys');
+  }
+}
+
+$('#settingsBtn').addEventListener('click', () => { $('#settings').hidden = false; loadProviders(); });
+$('#closeSettings').addEventListener('click', () => { $('#settings').hidden = true; });
+$('#saveSettings').addEventListener('click', saveSettings);
+$('#provider').addEventListener('change', () => { fillModels($('#provider').value, null); updateProviderNote(); });
+$('#customModel').addEventListener('input', () => { if ($('#customModel').value.trim()) $('#model').selectedIndex = -1; });
 
 function addBubble(text, who, tools = []) {
   const el = document.createElement('div');
@@ -110,6 +186,9 @@ async function loadState() {
       );
     }
     statusEl.textContent = 'online · remembers you';
+    if (state.settings) {
+      $('#modelLabel').textContent = state.settings.model ?? state.settings.provider ?? 'model';
+    }
   } catch {
     statusEl.textContent = 'offline';
   }

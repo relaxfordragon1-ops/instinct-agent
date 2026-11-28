@@ -17,7 +17,10 @@
             <p id="status">connecting…</p>
           </div>
         </div>
-        <button id="reset" class="ghost" title="Forget everything and start fresh">New chat</button>
+        <div class="topbar-actions">
+          <button id="settingsBtn" class="ghost" title="Choose provider and model">⚙ <span id="modelLabel">model</span></button>
+          <button id="reset" class="ghost" title="Forget everything and start fresh">New chat</button>
+        </div>
       </header>
 
       <main class="grid">
@@ -50,6 +53,31 @@
           <p class="foot">Your memories and tasks live on the server, so they survive restarts and come back with me.</p>
         </aside>
       </main>
+    </div>
+
+    <div id="settings" class="drawer" hidden>
+      <div class="drawer-head">
+        <h2>Model</h2>
+        <button id="closeSettings" class="ghost">Close</button>
+      </div>
+
+      <label class="field">
+        <span>Provider</span>
+        <select id="provider"></select>
+      </label>
+      <p id="providerNote" class="note"></p>
+
+      <label class="field">
+        <span>Model</span>
+        <select id="model"></select>
+      </label>
+      <label class="field">
+        <span>Or type any model id</span>
+        <input id="customModel" type="text" placeholder="e.g. qwen/qwen3-32b" autocomplete="off" />
+      </label>
+
+      <button id="saveSettings" class="send wide">Save</button>
+      <p class="foot">The choice is remembered for this chat only. Different providers have different strengths — Groq is fast, DeepSeek is cheap, OpenRouter routes to hundreds of models.</p>
     </div>
 
     <script src="/app.js"></script>
