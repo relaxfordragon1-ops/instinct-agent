@@ -106,7 +106,16 @@ const server = http.createServer(async (req, res) => {
       const sessionId = String(body.session ?? 'default').slice(0, 80);
       const result = await agentReply({ sessionId, userMessage: message });
       const sess = session(sessionId);
-      return sendJson(res, 200, { reply: result.reply, tools: result.toolsUsed.map((t) => t.name), ...dueState(sess) });
+      const assets = (result.toolsUsed ?? [])
+        .filter((t) => t.result?.ok && t.result.url)
+        .map((t) => ({
+          type: 'video',
+          url: t.result.url,
+          model: t.result.model ?? null,
+          resolution: t.result.resolution ?? null,
+          duration: t.result.duration ?? null,
+        }));
+      return sendJson(res, 200, { reply: result.reply, tools: result.toolsUsed.map((t) => t.name), assets, ...dueState(sess) });
     }
 
     if (p === '/api/reset' && req.method === 'POST') {

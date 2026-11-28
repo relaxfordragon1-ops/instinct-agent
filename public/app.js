@@ -41,6 +41,25 @@ function addTyping() {
   return el;
 }
 
+function addAssets(assets) {
+  for (const a of assets ?? []) {
+    if (a.type !== 'video' || !a.url) continue;
+    const wrap = document.createElement('div');
+    wrap.className = 'asset';
+    const video = document.createElement('video');
+    video.src = a.url;
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    wrap.appendChild(video);
+    const meta = document.createElement('small');
+    meta.textContent = [a.model, a.resolution, a.duration ? `${a.duration}s` : null].filter(Boolean).join(' · ');
+    wrap.appendChild(meta);
+    messagesEl.appendChild(wrap);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+}
+
 function renderState(state) {
   const mems = $('#memories');
   const tasks = $('#tasks');
@@ -114,6 +133,7 @@ async function send(text) {
     const data = await res.json();
     typing.remove();
     addBubble(data.reply ?? 'Something went wrong.', 'ai', data.tools ?? []);
+    addAssets(data.assets);
     renderState(data);
   } catch (err) {
     typing.remove();
