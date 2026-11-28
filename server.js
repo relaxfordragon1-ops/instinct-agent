@@ -1,0 +1,134 @@
+// HTTP server: static chat UI + a small JSON API. No framework, no dependencies.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { load, session, dropSession, persist } from './lib/store.js';
+import { agentReply } from './lib/groq.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const PORT = Number(process.env.PORT || 3000);
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.json': 'application/json; charset=utf-8',
+};
+
+load();
+
+function sendJson(res, code, body) {
+  const payload = JSON.stringify(body);
+  res.writeHead(code, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(payload),
+  });
+  res.end(payload);
+}
+
+function readBody(req, limit = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) {
+        reject(new Error('payload too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      if (!raw) return resolve({});
+      try { resolve(JSON.parse(raw)); } catch { reject(new Error('invalid JSON')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function serveStatic(req, res, urlPath) {
+  const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+  const filePath = path.join(PUBLIC_DIR, rel);
+  if (!filePath.startsWith(PUBLIC_DIR)) {
+    res.writeHead(403).end('forbidden');
+    return;
+  }
+  fs.readFile(filePath, (err, buf) => {
+    if (err) {
+      res.writeHead(404, { 'Content-Type': 'text/plain' }).end('not found');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream',
+      'Cache-Control': 'no-cache',
+    });
+    res.end(buf);
+  });
+}
+
+function dueState(sess) {
+  const today = new Date().toISOString().slice(0, 10);
+  const open = sess.tasks.filter((t) => t.status === 'open');
+  return {
+    memories: sess.memories.map((m) => ({ id: m.id, fact: m.fact, at: m.at })),
+    tasks: sess.tasks.map((t) => ({ id: t.id, title: t.title, due: t.due, status: t.status, notes: t.notes })),
+    dueToday: open.filter((t) => t.due && t.due <= today).map((t) => ({ id: t.id, title: t.title, due: t.due })),
+    openCount: open.length,
+  };
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const p = url.pathname;
+
+  try {
+    if (p === '/healthz') {
+      return sendJson(res, 200, { ok: true, model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b', uptime: Math.round(process.uptime()) });
+    }
+
+    if (p === '/api/state' && req.method === 'GET') {
+      const sess = session(url.searchParams.get('session'));
+      return sendJson(res, 200, { session: sess.id, ...dueState(sess) });
+    }
+
+    if (p === '/api/chat' && req.method === 'POST') {
+      const body = await readBody(req);
+      const message = String(body.message ?? '').trim();
+      if (!message) return sendJson(res, 400, { error: 'message is required' });
+      if (message.length > 4000) return sendJson(res, 400, { error: 'message too long' });
+      const sessionId = String(body.session ?? 'default').slice(0, 80);
+      const result = await agentReply({ sessionId, userMessage: message });
+      const sess = session(sessionId);
+      return sendJson(res, 200, { reply: result.reply, tools: result.toolsUsed.map((t) => t.name), ...dueState(sess) });
+    }
+
+    if (p === '/api/reset' && req.method === 'POST') {
+      const body = await readBody(req);
+      dropSession(body.session ?? 'default');
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, p);
+
+    res.writeHead(405, { 'Content-Type': 'text/plain' }).end('method not allowed');
+  } catch (err) {
+    console.error('[server]', err.message);
+    sendJson(res, 500, { error: err.message });
+  }
+});
+
+server.listen(PORT, () => {
+  console.log(`instinct-agent listening on :${PORT} (model: ${process.env.GROQ_MODEL || 'openai/gpt-oss-120b'})`);
+});
+
+process.on('SIGTERM', () => {
+  persist();
+  server.close(() => process.exit(0));
+});

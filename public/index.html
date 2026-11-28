@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d1117" />
+    <title>Instinct — your personal agent</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="pulse"></span>
+          <div>
+            <h1>Instinct</h1>
+            <p id="status">connecting…</p>
+          </div>
+        </div>
+        <button id="reset" class="ghost" title="Forget everything and start fresh">New chat</button>
+      </header>
+
+      <main class="grid">
+        <section class="chat">
+          <div id="messages" class="messages"></div>
+
+          <div class="composer">
+            <div class="chips">
+              <button class="chip" data-prompt="What do you remember about me?">What do you remember?</button>
+              <button class="chip" data-prompt="What's on my plate right now?">What's on my plate?</button>
+              <button class="chip" data-prompt="I need to renew my passport before Friday">Remind me to renew my passport</button>
+            </div>
+            <form id="form">
+              <textarea id="input" rows="1" placeholder="Message your assistant…" autocomplete="off"></textarea>
+              <button type="submit" class="send" aria-label="Send">Send</button>
+            </form>
+          </div>
+        </section>
+
+        <aside class="panel">
+          <div class="card">
+            <h2>What I remember <span id="memCount" class="count">0</span></h2>
+            <ul id="memories" class="list"></ul>
+          </div>
+          <div class="card">
+            <h2>On your plate <span id="taskCount" class="count">0</span></h2>
+            <ul id="tasks" class="list"></ul>
+          </div>
+          <p class="foot">Your memories and tasks live on the server, so they survive restarts and come back with me.</p>
+        </aside>
+      </main>
+    </div>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
