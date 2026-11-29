@@ -12,6 +12,7 @@ Built on Groq (OpenAI-compatible tool calling) with zero npm dependencies: the w
 - **It speaks your dialect.** Every reply comes back in Sudanese Arabic — not MSA, not Egyptian. When you use a word it doesn't know ("كيفاش", "يا زول", "شوية"), it calls `learn_dialect` and keeps it, then uses your words itself in later replies. The learned words are listed in the "لهجتك" panel.
 - **Installable on the phone** — it is a PWA: manifest, service worker and icons, so Android and iOS offer "Add to Home Screen" and it launches full-screen with your own icon.
 - **Runs your Facebook page** — the agent can read the page, list its posts, publish a post, and delete one when explicitly told to.
+- **Talks to you on Telegram** — the same agent, driven from a Telegram chat: memories, tasks and the learned dialect are per chat. Commands: `/tasks`, `/mode <provider>`, `/forget`.
 - **Runs your YouTube channel** — channel stats, recent uploads, publish a clip (generate one first or pass a URL), and retitle an existing video.
 - **Makes Sudanese-dialect videos** — Groq writes the scene and the Sudanese dialogue, MiniMax H3 renders it with a native audio track (real Sudanese pronunciation, no voice-over step).
 - **Switch models mid-chat** — Groq, DeepSeek and OpenRouter behind one switcher; the choice is remembered per chat.
@@ -48,6 +49,10 @@ Every provider in the picker has a "no API key" state and reports it instead of 
 | `MINIMAX_API_KEY` | for video | MiniMax video generation key |
 | `MINIMAX_MODEL` | no | Default `MiniMax-H3` |
 | `MINIMAX_API_HOST` | no | Default `https://api.minimax.io` |
+| `TELEGRAM_BOT_TOKEN` | for the bot | Token from @BotFather |
+| `TELEGRAM_ALLOWED_CHAT_IDS` | no | Comma-separated chat ids allowed to use the bot; empty means anyone can |
+| `EMAIL_ADDRESS` | for email | The Gmail address to read and send from |
+| `EMAIL_APP_PASSWORD` | for email | Google app password (not the account password) |
 | `SUPABASE_URL` | for storage | e.g. `https://<project-ref>.supabase.co` |
 | `SUPABASE_SECRET_KEY` | for storage | `sb_secret_…` — preferred, bypasses RLS, stays on the server |
 | `SUPABASE_PUBLISHABLE_KEY` | for storage | `sb_publishable_…` — fallback, relies on the RLS policies in the migration |

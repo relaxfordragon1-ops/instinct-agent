@@ -7,6 +7,7 @@ import { load, session, dropSession, persist } from './lib/store.js';
 import { agentReply } from './lib/agent.js';
 import { providerStatus, getProvider } from './lib/llm.js';
 import { shotsDir } from './lib/browser.js';
+import * as telegram from './lib/telegram.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -23,7 +24,7 @@ const MIME = {
   '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 
-load();
+await load();
 
 function sendJson(res, code, body) {
   const payload = JSON.stringify(body);
@@ -88,6 +89,34 @@ function dueState(sess) {
     openCount: open.length,
   };
 }
+
+// A Telegram chat maps onto its own agent session, so memory, tasks and the
+// learned dialect are per chat but live in the same store as the web app.
+const telegramAgent = {
+  sessionId: (chatId) => `tg_${chatId}`,
+  async reply(chatId, text) {
+    const sess = session(this.sessionId(chatId));
+    const result = await agentReply({
+      sessionId: sess.id,
+      userMessage: text,
+      provider: sess.settings?.provider,
+      model: sess.settings?.model ?? null,
+    });
+    return result.reply;
+  },
+  async state(chatId) {
+    return dueState(session(this.sessionId(chatId)));
+  },
+  async reset(chatId) {
+    dropSession(this.sessionId(chatId));
+  },
+  async mode(chatId, provider) {
+    const sess = session(this.sessionId(chatId));
+    if (!provider || !getProvider(provider)) return;
+    sess.settings = { provider, model: null };
+    persist(sess.id);
+  },
+};
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
@@ -188,6 +217,32 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     }
 
+    if (p === '/telegram/webhook' && req.method === 'POST') {
+      const body = await readBody(req);
+      try {
+        await telegram.handleUpdate(body, telegramAgent);
+        return sendJson(res, 200, { ok: true });
+      } catch (err) {
+        console.error('[telegram] webhook failed:', err.message);
+        return sendJson(res, 500, { error: err.message });
+      }
+    }
+
+    if (p === '/telegram/me' && req.method === 'GET') {
+      if (!telegram.configured()) return sendJson(res, 200, { configured: false });
+      try {
+        const me = await telegram.getMe();
+        return sendJson(res, 200, {
+          configured: true,
+          username: me.username,
+          name: me.name,
+          allowList: telegram.allowedChatIds(),
+        });
+      } catch (err) {
+        return sendJson(res, 502, { error: err.message });
+      }
+    }
+
     if (p.startsWith('/shots/')) {
       const name = path.basename(p);
       const file = path.join(shotsDir(), name);
@@ -211,6 +266,13 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   console.log(`instinct-agent listening on :${PORT} (model: ${process.env.GROQ_MODEL || 'openai/gpt-oss-120b'})`);
 });
+
+if (telegram.configured()) {
+  telegram.getMe()
+    .then((me) => console.log(`[telegram] bot @${me.username} ready`))
+    .catch((err) => console.error('[telegram] bot check failed:', err.message));
+  telegram.startPolling(telegramAgent);
+}
 
 process.on('SIGTERM', () => {
   persist();
