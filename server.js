@@ -3,7 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { load, session, dropSession, persist } from './lib/store.js';
+import { load, session, dropSession, persist, sessionIds } from './lib/store.js';
 import { agentReply } from './lib/agent.js';
 import { providerStatus, getProvider } from './lib/llm.js';
 import { shotsDir } from './lib/browser.js';
@@ -226,6 +226,12 @@ const server = http.createServer(async (req, res) => {
         console.error('[telegram] webhook failed:', err.message);
         return sendJson(res, 500, { error: err.message });
       }
+    }
+
+    if (p === '/telegram/chats' && req.method === 'GET') {
+      const chats = [...new Set(sessionIds().filter((k) => k.startsWith('tg_')))]
+        .map((k) => k.replace(/^tg_/, ''));
+      return sendJson(res, 200, { chats, allowList: telegram.allowedChatIds() });
     }
 
     if (p === '/telegram/me' && req.method === 'GET') {
