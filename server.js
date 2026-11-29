@@ -149,6 +149,15 @@ const server = http.createServer(async (req, res) => {
         toolErrors: result.toolsUsed
           .filter((t) => t.result?.error)
           .map((t) => ({ tool: t.name, error: t.result.error, message: t.result.message ?? '' })),
+        toolResults: result.toolsUsed.map((t) => ({
+          tool: t.name,
+          ok: t.result?.ok ?? null,
+          data: Object.fromEntries(
+            Object.entries(t.result ?? {})
+              .filter(([, v]) => typeof v !== 'object')
+              .map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 600) : v]),
+          ),
+        })),
         assets,
         provider: result.provider ?? provider,
         model: result.model ?? model,
