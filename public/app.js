@@ -15,6 +15,30 @@ const sessionId = (() => {
   return id;
 })();
 
+// A copy of the transcript lives in the browser too. The server's disk is
+// wiped on every redeploy, so this copy is what keeps the chat alive across
+// refreshes and restarts; the server copy is the one that feeds the model.
+const historyKey = `instinct.history.${sessionId}`;
+
+function loadLocalHistory() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(historyKey) || '[]');
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalHistory() {
+  try {
+    localStorage.setItem(historyKey, JSON.stringify(localHistory.slice(-80)));
+  } catch {
+    /* storage full or blocked — the server copy still works */
+  }
+}
+
+let localHistory = loadLocalHistory();
+
 let sending = false;
 let providerList = [];
 
@@ -247,21 +271,73 @@ async function loadState() {
     const res = await fetch(`/api/state?session=${encodeURIComponent(sessionId)}`);
     const state = await res.json();
     renderState(state);
-    if (!messagesEl.children.length) {
-      addBubble(
-        state.dueToday?.length
-          ? `أهلاً — عندك ${state.dueToday.length} حاجة مستحقة: ${state.dueToday.map((d) => d.title).join('، ')}. قول لي شنو تحتاج.`
-          : 'أهلاً بيك. أنا هنا — قول لي شنو في بالك وأنا بحفظ كل حاجة.',
-        'ai',
-      );
-    }
     statusEl.textContent = 'متصل · بيتحفظ';
     if (state.settings) {
       $('#modelLabel').textContent = state.settings.model ?? state.settings.provider ?? 'الموديل';
     }
+    return state;
   } catch {
     statusEl.textContent = 'مش متصل';
+    return null;
   }
+}
+
+function renderTranscript(messages) {
+  messagesEl.innerHTML = '';
+  for (const m of messages) {
+    if (m.role === 'user') addBubble(m.content, 'me');
+    else if (m.role === 'assistant') addBubble(m.content, 'ai', m.tools ?? []);
+  }
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function greet(state) {
+  addBubble(
+    state?.dueToday?.length
+      ? `أهلاً — عندك ${state.dueToday.length} حاجة مستحقة: ${state.dueToday.map((d) => d.title).join('، ')}. قول لي شنو تحتاج.`
+      : 'أهلاً بيك. أنا هنا — قول لي شنو في بالك وأنا بحفظ كل حاجة.',
+    'ai',
+  );
+}
+
+/** Restore the conversation: server copy first, browser copy as the fallback. */
+async function boot() {
+  const state = await loadState();
+  if (!state) {
+    greet(null);
+    return;
+  }
+
+  const serverMessages = state.messages ?? [];
+  if (serverMessages.length) {
+    localHistory = serverMessages.map((m) => ({
+      role: m.role,
+      content: m.content,
+      tools: m.tools ?? [],
+      at: m.at,
+    }));
+    saveLocalHistory();
+    renderTranscript(localHistory);
+    return;
+  }
+
+  if (localHistory.length) {
+    renderTranscript(localHistory);
+    // The server lost its copy (a redeploy wipes its disk) — hand it back so
+    // the assistant keeps the context of the chat it is already showing.
+    try {
+      await fetch('/api/rehydrate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session: sessionId, messages: localHistory }),
+      });
+    } catch {
+      /* the transcript is still on screen; the next turn re-syncs it */
+    }
+    return;
+  }
+
+  greet(state);
 }
 
 async function send(text) {
@@ -269,6 +345,8 @@ async function send(text) {
   sending = true;
   sendBtn.disabled = true;
   addBubble(text, 'me');
+  localHistory.push({ role: 'user', content: text, tools: [], at: new Date().toISOString() });
+  saveLocalHistory();
   input.value = '';
   input.style.height = 'auto';
 
@@ -282,8 +360,19 @@ async function send(text) {
     const data = await res.json();
     typing.remove();
     addBubble(data.reply ?? 'Something went wrong.', 'ai', data.tools ?? []);
+    localHistory.push({
+      role: 'assistant',
+      content: data.reply ?? 'Something went wrong.',
+      tools: data.tools ?? [],
+      at: new Date().toISOString(),
+    });
+    saveLocalHistory();
     addAssets(data.assets);
     renderState(data);
+    if (data.switched) {
+      addBubble(`بدّلت الموديل تلقائي لـ ${data.provider} عشان المزوّد الأول كان مشغول.`, 'sys');
+      loadProviders();
+    }
   } catch (err) {
     typing.remove();
     addBubble(`Could not reach the server: ${err.message}`, 'sys');
@@ -319,13 +408,17 @@ for (const chip of document.querySelectorAll('.chip')) {
 }
 
 $('#reset').addEventListener('click', async () => {
+  if (!confirm('تمسح المحادثة والمهام والذاكرة وتبدأ من جديد؟')) return;
   await fetch('/api/reset', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ session: sessionId }),
   });
+  localHistory = [];
+  saveLocalHistory();
   messagesEl.innerHTML = '';
+  greet(null);
   loadState();
 });
 
-loadState();
+boot();

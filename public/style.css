@@ -142,6 +142,8 @@ html, body {
 }
 .plan li.done { color: var(--muted); text-decoration: line-through; }
 .plan li.done::before { background: var(--accent); color: #06210f; }
+.plan li.empty { color: var(--muted); font-style: italic; padding-right: 0; }
+.plan li.empty::before { content: none; }
 
 /* ---------- tasks table ---------- */
 .tasks-table { width: 100%; border-collapse: collapse; font-size: 13px; }

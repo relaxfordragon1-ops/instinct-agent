@@ -3,7 +3,7 @@
 // Static assets: cache first, refreshed in the background.
 // API calls: never cached (the agent's state is live).
 // Navigations: network first, falling back to the cached shell offline.
-const VERSION = 'instinct-v1';
+const VERSION = 'instinct-v2';
 const SHELL = [
   '/',
   '/index.html',
@@ -49,6 +49,23 @@ self.addEventListener('fetch', (event) => {
           return res;
         })
         .catch(() => caches.match('/index.html').then((r) => r ?? caches.match('/'))),
+    );
+    return;
+  }
+
+  // The app code must never go stale: network first, cache only as fallback.
+  const isCode = ['/app.js', '/style.css', '/manifest.webmanifest'].includes(url.pathname);
+  if (isCode) {
+    event.respondWith(
+      fetch(request)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(VERSION).then((c) => c.put(request, copy)).catch(() => undefined);
+          }
+          return res;
+        })
+        .catch(() => caches.match(request)),
     );
     return;
   }

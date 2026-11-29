@@ -149,7 +149,39 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/state' && req.method === 'GET') {
       const sess = session(url.searchParams.get('session'));
-      return sendJson(res, 200, { session: sess.id, settings: sess.settings, ...dueState(sess) });
+      return sendJson(res, 200, {
+        session: sess.id,
+        settings: sess.settings,
+        messages: sess.messages.slice(-60).map((m) => ({
+          role: m.role,
+          content: m.content,
+          at: m.at,
+          tools: m.tools ?? [],
+        })),
+        ...dueState(sess),
+      });
+    }
+
+    // Re-seed the server-side transcript from the browser's copy. Used when the
+    // server store was wiped (a redeploy wipes the ephemeral disk) so the
+    // agent keeps the context of the conversation it is already showing.
+    if (p === '/api/rehydrate' && req.method === 'POST') {
+      const body = await readBody(req, 256 * 1024);
+      const sess = session(body.session ?? 'default');
+      const incoming = Array.isArray(body.messages) ? body.messages : [];
+      let added = 0;
+      if (!sess.messages.length) {
+        for (const m of incoming.slice(-60)) {
+          const role = m?.role === 'user' ? 'user' : m?.role === 'assistant' ? 'assistant' : null;
+          if (!role) continue;
+          const content = String(m.content ?? '').slice(0, 4000);
+          if (!content.trim()) continue;
+          sess.messages.push({ role, content, at: m.at ?? new Date().toISOString(), tools: m.tools ?? [] });
+          added += 1;
+        }
+        if (added) persist(sess.id);
+      }
+      return sendJson(res, 200, { ok: true, added, total: sess.messages.length });
     }
 
     if (p === '/api/chat' && req.method === 'POST') {
@@ -190,6 +222,7 @@ const server = http.createServer(async (req, res) => {
         assets,
         provider: result.provider ?? provider,
         model: result.model ?? model,
+        switched: Boolean(result.switched),
         settings: sess.settings,
         ...dueState(sess),
       });

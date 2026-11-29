@@ -27,8 +27,8 @@
         </div>
         <div class="topbar-actions">
           <button id="installBtn" class="ghost accent" hidden>⤓ تثبيت</button>
-          <button id="settingsBtn" class="ghost" title="اختار المزوّد والموديل">⚙ <span id="modelLabel">الموديل</span></button>
-          <button id="reset" class="ghost" title="انسى كل حاجة وابدأ من جديد">شات جديد</button>
+          <button id="settingsBtn" class="ghost" title="الإعدادات">⚙ الإعدادات</button>
+          <button id="reset" class="ghost" title="محادثة جديدة — يمسح الكلام القديم">شات جديد</button>
         </div>
       </header>
 
@@ -79,7 +79,7 @@
 
     <div id="settings" class="drawer" hidden>
       <div class="drawer-head">
-        <h2>الموديل</h2>
+        <h2>الإعدادات</h2>
         <button id="closeSettings" class="ghost">إغلاق</button>
       </div>
 
@@ -98,8 +98,9 @@
         <input id="customModel" type="text" placeholder="مثلاً qwen/qwen3-32b" autocomplete="off" />
       </label>
 
+      <p class="foot active-model">شغّال دلوقتي على: <span id="modelLabel">—</span></p>
       <button id="saveSettings" class="send wide">حفظ</button>
-      <p class="foot">الاختيار بيتحفظ للشات ده بس. كل مزوّد ليه قوته: Groq سريع، DeepSeek رخيص، وOpenRouter بوصّل لمئات الموديلات.</p>
+      <p class="foot">الاختيار بيتحفظ للشات ده بس. لو المزوّد تعب، بيروح تلقائي لمزوّد تاني يشتغل.</p>
     </div>
 
     <script src="/app.js"></script>
