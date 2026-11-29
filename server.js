@@ -146,6 +146,9 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         reply: result.reply,
         tools: result.toolsUsed.map((t) => t.name),
+        toolErrors: result.toolsUsed
+          .filter((t) => t.result?.error)
+          .map((t) => ({ tool: t.name, error: t.result.error, message: t.result.message ?? '' })),
         assets,
         provider: result.provider ?? provider,
         model: result.model ?? model,
