@@ -1,11 +1,17 @@
 {
   "name": "instinct-agent",
-  "version": "1.0.0",
-  "description": "A text-first personal AI agent that remembers you, tracks errands across days, and nudges you when something is due.",
+  "version": "1.1.0",
+  "description": "A Sudanese-dialect personal AI agent that remembers you, tracks errands, drives your browser, reads your email, and runs your Facebook page and YouTube channel.",
   "type": "module",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "install-browser": "playwright install --with-deps chromium"
+  },
+  "dependencies": {
+    "imapflow": "^1.0.181",
+    "nodemailer": "^6.9.16",
+    "playwright": "^1.49.1"
   },
   "engines": {
     "node": ">=18"

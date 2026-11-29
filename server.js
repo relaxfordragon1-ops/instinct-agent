@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { load, session, dropSession, persist } from './lib/store.js';
 import { agentReply } from './lib/agent.js';
 import { providerStatus, getProvider } from './lib/llm.js';
+import { shotsDir } from './lib/browser.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -19,6 +20,7 @@ const MIME = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 
 load();
@@ -80,6 +82,8 @@ function dueState(sess) {
   return {
     memories: sess.memories.map((m) => ({ id: m.id, fact: m.fact, at: m.at })),
     tasks: sess.tasks.map((t) => ({ id: t.id, title: t.title, due: t.due, status: t.status, notes: t.notes })),
+    dialect: sess.dialect.map((d) => ({ phrase: d.phrase, meaning: d.meaning, at: d.at })),
+    plan: sess.plan ?? [],
     dueToday: open.filter((t) => t.due && t.due <= today).map((t) => ({ id: t.id, title: t.title, due: t.due })),
     openCount: open.length,
   };
@@ -150,10 +154,37 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    if (p === '/api/task' && req.method === 'POST') {
+      const body = await readBody(req);
+      const sess = session(body.session ?? 'default');
+      const id = String(body.id ?? '');
+      const task = sess.tasks.find((t) => t.id === id);
+      if (!task) return sendJson(res, 404, { error: 'no such task' });
+      if (body.action === 'done') {
+        task.status = 'done';
+        task.doneAt = new Date().toISOString();
+      } else if (body.action === 'delete') {
+        sess.tasks = sess.tasks.filter((t) => t.id !== id);
+      }
+      persist(sess.id);
+      return sendJson(res, 200, { ok: true, ...dueState(sess) });
+    }
+
     if (p === '/api/reset' && req.method === 'POST') {
       const body = await readBody(req);
       dropSession(body.session ?? 'default');
       return sendJson(res, 200, { ok: true });
+    }
+
+    if (p.startsWith('/shots/')) {
+      const name = path.basename(p);
+      const file = path.join(shotsDir(), name);
+      fs.readFile(file, (err, buf) => {
+        if (err) { res.writeHead(404, { 'Content-Type': 'text/plain' }).end('not found'); return; }
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' });
+        res.end(buf);
+      });
+      return;
     }
 
     if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, p);

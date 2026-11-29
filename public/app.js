@@ -93,6 +93,36 @@ $('#saveSettings').addEventListener('click', saveSettings);
 $('#provider').addEventListener('change', () => { fillModels($('#provider').value, null); updateProviderNote(); });
 $('#customModel').addEventListener('input', () => { if ($('#customModel').value.trim()) $('#model').selectedIndex = -1; });
 
+// ---------- install as an app ----------
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  const btn = $('#installBtn');
+  btn.hidden = false;
+  btn.onclick = async () => {
+    btn.hidden = true;
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    installPrompt = null;
+  };
+});
+window.addEventListener('appinstalled', () => { $('#installBtn').hidden = true; });
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+  });
+}
+
+// ---------- app shortcuts (?prompt=…) ----------
+const shortcut = new URLSearchParams(location.search).get('prompt');
+if (shortcut) {
+  history.replaceState({}, '', location.pathname);
+  input.value = shortcut;
+  setTimeout(() => send(shortcut), 600);
+}
+
 function addBubble(text, who, tools = []) {
   const el = document.createElement('div');
   el.className = `msg ${who}`;
@@ -139,14 +169,45 @@ function addAssets(assets) {
 function renderState(state) {
   const mems = $('#memories');
   const tasks = $('#tasks');
+  const dialect = $('#dialect');
+  const plan = $('#plan');
   mems.innerHTML = '';
   tasks.innerHTML = '';
+  dialect.innerHTML = '';
+  plan.innerHTML = '';
 
   $('#memCount').textContent = state.memories?.length ?? 0;
   $('#taskCount').textContent = state.tasks?.filter((t) => t.status === 'open').length ?? 0;
+  $('#dialectCount').textContent = state.dialect?.length ?? 0;
+  $('#planCount').textContent = state.plan?.length ?? 0;
+
+  if (!state.plan?.length) {
+    plan.innerHTML = '<li class="empty">مفيش خطة شغالة دلوقتي.</li>';
+  } else {
+    for (const step of state.plan) {
+      const li = document.createElement('li');
+      li.className = step.status === 'done' ? 'done' : '';
+      li.textContent = step.title;
+      plan.appendChild(li);
+    }
+  }
+
+  if (!state.tasks?.length) {
+    tasks.innerHTML = '<tr><td colspan="4" class="empty">لوحتك فاضية.</td></tr>';
+  } else {
+    for (const t of state.tasks) {
+      const tr = document.createElement('tr');
+      const due = t.due ?? '—';
+      const isDue = (state.dueToday ?? []).some((d) => d.id === t.id) && t.status !== 'done';
+      tr.innerHTML = `<td>${escapeHtml(t.title)}</td><td class="${isDue ? 'warn' : ''}">${escapeHtml(due)}</td>`
+        + `<td>${t.status === 'done' ? 'خلص' : 'مفتوح'}</td>`
+        + `<td class="row-actions">${t.status === 'done' ? '' : `<button data-task="${t.id}" data-act="done">✓</button>`}</td>`;
+      tasks.appendChild(tr);
+    }
+  }
 
   if (!state.memories?.length) {
-    mems.innerHTML = '<li class="empty">Nothing yet — tell me something.</li>';
+    mems.innerHTML = '<li class="empty">لسه — قول لي حاجة.</li>';
   } else {
     for (const m of state.memories) {
       const li = document.createElement('li');
@@ -155,18 +216,27 @@ function renderState(state) {
     }
   }
 
-  if (!state.tasks?.length) {
-    tasks.innerHTML = '<li class="empty">Your plate is clear.</li>';
+  if (!state.dialect?.length) {
+    dialect.innerHTML = '<li class="empty">لسه ما اتعلمت منك كلمة.</li>';
   } else {
-    for (const t of state.tasks) {
+    for (const d of state.dialect) {
       const li = document.createElement('li');
-      const due = t.due ? ` · due ${t.due}` : '';
-      li.className = t.status === 'done' ? 'done' : (state.dueToday ?? []).some((d) => d.id === t.id) ? 'due' : '';
-      li.innerHTML = `${escapeHtml(t.title)}<small>${t.status}${escapeHtml(due)}</small>`;
-      tasks.appendChild(li);
+      li.innerHTML = `${escapeHtml(d.phrase)}<small>${escapeHtml(d.meaning ?? '')}</small>`;
+      dialect.appendChild(li);
     }
   }
 }
+
+$('#tasks').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-task]');
+  if (!btn) return;
+  await fetch('/api/task', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ session: sessionId, id: btn.dataset.task, action: btn.dataset.act }),
+  });
+  loadState();
+});
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -180,17 +250,17 @@ async function loadState() {
     if (!messagesEl.children.length) {
       addBubble(
         state.dueToday?.length
-          ? `Hey — you have ${state.dueToday.length} thing${state.dueToday.length > 1 ? 's' : ''} due: ${state.dueToday.map((d) => d.title).join(', ')}. What do you need?`
-          : "Hey. I'm here whenever — tell me what's on your mind and I'll keep track of it.",
+          ? `أهلاً — عندك ${state.dueToday.length} حاجة مستحقة: ${state.dueToday.map((d) => d.title).join('، ')}. قول لي شنو تحتاج.`
+          : 'أهلاً بيك. أنا هنا — قول لي شنو في بالك وأنا بحفظ كل حاجة.',
         'ai',
       );
     }
-    statusEl.textContent = 'online · remembers you';
+    statusEl.textContent = 'متصل · بيتحفظ';
     if (state.settings) {
-      $('#modelLabel').textContent = state.settings.model ?? state.settings.provider ?? 'model';
+      $('#modelLabel').textContent = state.settings.model ?? state.settings.provider ?? 'الموديل';
     }
   } catch {
-    statusEl.textContent = 'offline';
+    statusEl.textContent = 'مش متصل';
   }
 }
 

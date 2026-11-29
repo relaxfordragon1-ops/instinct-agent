@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0e1a14" />
+      <stop offset="1" stop-color="#0b0f14" />
+    </linearGradient>
+    <linearGradient id="dot" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6ef2a8" />
+      <stop offset="1" stop-color="#22c55e" />
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <rect x="16" y="16" width="480" height="480" rx="100" fill="none" stroke="#1e2a22" stroke-width="2" />
+
+  <!-- speech bubble -->
+  <path d="M256 118c-88 0-150 54-150 122 0 40 20 74 52 96l-12 66 72-44c12 2 25 3 38 3 88 0 150-54 150-121S344 118 256 118z"
+        fill="#161d27" stroke="#2b3b31" stroke-width="6" />
+
+  <!-- pulse line -->
+  <polyline points="160,243 214,243 236,205 268,278 292,243 352,243"
+            fill="none" stroke="url(#dot)" stroke-width="20"
+            stroke-linecap="round" stroke-linejoin="round" />
+
+  <circle cx="160" cy="243" r="13" fill="#6ef2a8" />
+</svg>

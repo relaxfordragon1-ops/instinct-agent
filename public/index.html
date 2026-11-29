@@ -1,10 +1,18 @@
 <!doctype html>
-<html lang="en">
+<html lang="ar" dir="rtl">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0d1117" />
-    <title>Instinct — your personal agent</title>
+    <meta name="theme-color" content="#0b0f14" />
+    <meta name="description" content="Instinct — مساعد ذكي بيحفظ كلامك، بيتابع مهامك، وبيشتغل صفحتك على فيسبوك وقناتك على يوتيوب." />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Instinct" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <title>Instinct — مساعدك الشخصي</title>
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
@@ -14,12 +22,13 @@
           <span class="pulse"></span>
           <div>
             <h1>Instinct</h1>
-            <p id="status">connecting…</p>
+            <p id="status">في اتصال…</p>
           </div>
         </div>
         <div class="topbar-actions">
-          <button id="settingsBtn" class="ghost" title="Choose provider and model">⚙ <span id="modelLabel">model</span></button>
-          <button id="reset" class="ghost" title="Forget everything and start fresh">New chat</button>
+          <button id="installBtn" class="ghost accent" hidden>⤓ تثبيت</button>
+          <button id="settingsBtn" class="ghost" title="اختار المزوّد والموديل">⚙ <span id="modelLabel">الموديل</span></button>
+          <button id="reset" class="ghost" title="انسى كل حاجة وابدأ من جديد">شات جديد</button>
         </div>
       </header>
 
@@ -29,55 +38,68 @@
 
           <div class="composer">
             <div class="chips">
-              <button class="chip" data-prompt="What do you remember about me?">What do you remember?</button>
-              <button class="chip" data-prompt="What's on my plate right now?">What's on my plate?</button>
-              <button class="chip" data-prompt="Make a Sudanese video about how AI helps small shops">Make a Sudanese video</button>
-              <button class="chip" data-prompt="Post on my page: Testing the agent, one short line">Post to my page</button>
+              <button class="chip" data-prompt="بتتذكر عني إيه؟">بتتذكر عني إيه؟</button>
+              <button class="chip" data-prompt="شو عندي في اللائحة؟">شو عندي؟</button>
+              <button class="chip" data-prompt="اعملي فيديو سوداني عن الذكاء الاصطناعي">فيديو سوداني</button>
+              <button class="chip" data-prompt="انشر في صفحتي: سطر واحد باللهجة السودانية">انشر في صفحتي</button>
             </div>
             <form id="form">
-              <textarea id="input" rows="1" placeholder="Message your assistant…" autocomplete="off"></textarea>
-              <button type="submit" class="send" aria-label="Send">Send</button>
+              <textarea id="input" rows="1" placeholder="اكتب لمساعدك…" autocomplete="off"></textarea>
+              <button type="submit" class="send" aria-label="إرسال">إرسال</button>
             </form>
           </div>
         </section>
 
         <aside class="panel">
           <div class="card">
-            <h2>What I remember <span id="memCount" class="count">0</span></h2>
+            <h2>الخطة <span id="planCount" class="count">0</span></h2>
+            <ol id="plan" class="plan"></ol>
+          </div>
+          <div class="card">
+            <h2>جدول المهام <span id="taskCount" class="count">0</span></h2>
+            <table class="tasks-table">
+              <thead>
+                <tr><th>المهمة</th><th>مستحق</th><th>الحالة</th><th></th></tr>
+              </thead>
+              <tbody id="tasks"></tbody>
+            </table>
+          </div>
+          <div class="card">
+            <h2>اللي بتتذكره <span id="memCount" class="count">0</span></h2>
             <ul id="memories" class="list"></ul>
           </div>
           <div class="card">
-            <h2>On your plate <span id="taskCount" class="count">0</span></h2>
-            <ul id="tasks" class="list"></ul>
+            <h2>لهجتك <span id="dialectCount" class="count">0</span></h2>
+            <ul id="dialect" class="list"></ul>
           </div>
-          <p class="foot">Your memories and tasks live on the server, so they survive restarts and come back with me.</p>
+          <p class="foot">ذاكرتك ومهامك محفوظة على السيرفر، فترجعلك حتى بعد إعادة التشغيل. وكلمة جديدة بتستخدمها بيتعلّمها منك.</p>
         </aside>
       </main>
     </div>
 
     <div id="settings" class="drawer" hidden>
       <div class="drawer-head">
-        <h2>Model</h2>
-        <button id="closeSettings" class="ghost">Close</button>
+        <h2>الموديل</h2>
+        <button id="closeSettings" class="ghost">إغلاق</button>
       </div>
 
       <label class="field">
-        <span>Provider</span>
+        <span>المزوّد</span>
         <select id="provider"></select>
       </label>
       <p id="providerNote" class="note"></p>
 
       <label class="field">
-        <span>Model</span>
+        <span>الموديل</span>
         <select id="model"></select>
       </label>
       <label class="field">
-        <span>Or type any model id</span>
-        <input id="customModel" type="text" placeholder="e.g. qwen/qwen3-32b" autocomplete="off" />
+        <span>أو اكتب أي اسم موديل</span>
+        <input id="customModel" type="text" placeholder="مثلاً qwen/qwen3-32b" autocomplete="off" />
       </label>
 
-      <button id="saveSettings" class="send wide">Save</button>
-      <p class="foot">The choice is remembered for this chat only. Different providers have different strengths — Groq is fast, DeepSeek is cheap, OpenRouter routes to hundreds of models.</p>
+      <button id="saveSettings" class="send wide">حفظ</button>
+      <p class="foot">الاختيار بيتحفظ للشات ده بس. كل مزوّد ليه قوته: Groq سريع، DeepSeek رخيص، وOpenRouter بوصّل لمئات الموديلات.</p>
     </div>
 
     <script src="/app.js"></script>

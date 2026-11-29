@@ -9,13 +9,15 @@ Built on Groq (OpenAI-compatible tool calling) with zero npm dependencies: the w
 - **Remembers** — facts, preferences, dates, names. Stored server-side, so they survive restarts.
 - **Recalls** — the agent looks up what it knows before answering anything personal, instead of guessing.
 - **Tracks errands** — commitments become tasks with due dates; overdue ones surface on the next conversation.
+- **It speaks your dialect.** Every reply comes back in Sudanese Arabic — not MSA, not Egyptian. When you use a word it doesn't know ("كيفاش", "يا زول", "شوية"), it calls `learn_dialect` and keeps it, then uses your words itself in later replies. The learned words are listed in the "لهجتك" panel.
+- **Installable on the phone** — it is a PWA: manifest, service worker and icons, so Android and iOS offer "Add to Home Screen" and it launches full-screen with your own icon.
 - **Runs your Facebook page** — the agent can read the page, list its posts, publish a post, and delete one when explicitly told to.
 - **Runs your YouTube channel** — channel stats, recent uploads, publish a clip (generate one first or pass a URL), and retitle an existing video.
 - **Makes Sudanese-dialect videos** — Groq writes the scene and the Sudanese dialogue, MiniMax H3 renders it with a native audio track (real Sudanese pronunciation, no voice-over step).
 - **Switch models mid-chat** — Groq, DeepSeek and OpenRouter behind one switcher; the choice is remembered per chat.
 - **Checks in** — the assistant opens with what's due today, the way a real assistant would nudge you.
 
-The agent picks these tools itself. The server exposes fifteen functions — `remember`, `recall`, `forget`, `create_task`, `list_tasks`, `complete_task`, `facebook_page_info`, `facebook_post`, `facebook_posts`, `facebook_delete_post`, `make_video`, `youtube_channel`, `youtube_videos`, `youtube_upload`, `youtube_update` — and runs a tool-calling loop until the model produces a reply.
+The agent picks these tools itself. The server exposes seventeen functions — `remember`, `recall`, `forget`, `create_task`, `list_tasks`, `complete_task`, `learn_dialect`, `dialect_list`, `facebook_page_info`, `facebook_post`, `facebook_posts`, `facebook_delete_post`, `make_video`, `youtube_channel`, `youtube_videos`, `youtube_upload`, `youtube_update` — and runs a tool-calling loop until the model produces a reply.
 
 ## Providers
 
@@ -46,9 +48,21 @@ Every provider in the picker has a "no API key" state and reports it instead of 
 | `MINIMAX_API_KEY` | for video | MiniMax video generation key |
 | `MINIMAX_MODEL` | no | Default `MiniMax-H3` |
 | `MINIMAX_API_HOST` | no | Default `https://api.minimax.io` |
+| `SUPABASE_URL` | for storage | e.g. `https://<project-ref>.supabase.co` |
+| `SUPABASE_SECRET_KEY` | for storage | `sb_secret_…` — preferred, bypasses RLS, stays on the server |
+| `SUPABASE_PUBLISHABLE_KEY` | for storage | `sb_publishable_…` — fallback, relies on the RLS policies in the migration |
 | `PORT` | no | Render sets this |
 
 Tools whose credentials are missing return a clear "not configured" message instead of failing the whole turn.
+
+## Storage
+
+State lives in `data/store.json` by default — on Render that disk is ephemeral, so a redeploy wipes it. Point it at Supabase to make the memory durable across deploys and instances:
+
+1. Run `supabase/migrations/20260101000000_instinct.sql` in the Supabase SQL editor (or `supabase db push` once linked).
+2. Set `SUPABASE_URL` and `SUPABASE_SECRET_KEY` on the service.
+
+`lib/supabase.js` talks to PostgREST over plain `fetch` — no client library — and `lib/store.js` picks Supabase automatically when it is configured, falling back to the local file if the API is unreachable. The whole session (settings, messages, memories, tasks) is written back on every change.
 
 ## Run it
 
